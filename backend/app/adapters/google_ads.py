@@ -251,8 +251,8 @@ class GoogleAdsAdapter(BaseAdPlatformAdapter):
                     campaign.status,
                     campaign.advertising_channel_type,
                     campaign.campaign_budget,
-                    campaign.start_date,
-                    campaign.end_date
+                    campaign.start_date_time,
+                    campaign.end_date_time
                 FROM campaign
                 WHERE campaign.status != 'REMOVED'
                 ORDER BY campaign.name
@@ -279,8 +279,8 @@ class GoogleAdsAdapter(BaseAdPlatformAdapter):
                         objective=None,  # Would need additional query for bidding strategy
                         budget_amount=None,  # Separate budget resource
                         budget_type="daily",
-                        start_date=self._parse_google_date(campaign.start_date),
-                        end_date=self._parse_google_date(campaign.end_date),
+                        start_date=self._parse_google_date(campaign.start_date_time),
+                        end_date=self._parse_google_date(campaign.end_date_time),
                         created_at=None,
                         updated_at=None,
                         platform_data={
@@ -315,8 +315,8 @@ class GoogleAdsAdapter(BaseAdPlatformAdapter):
                     campaign.name,
                     campaign.status,
                     campaign.advertising_channel_type,
-                    campaign.start_date,
-                    campaign.end_date,
+                    campaign.start_date_time,
+                    campaign.end_date_time,
                     campaign_budget.amount_micros,
                     campaign_budget.delivery_method
                 FROM campaign
@@ -338,8 +338,8 @@ class GoogleAdsAdapter(BaseAdPlatformAdapter):
                     objective=None,
                     budget_amount=budget.amount_micros / 1_000_000 if budget.amount_micros else None,
                     budget_type="daily",
-                    start_date=self._parse_google_date(campaign.start_date),
-                    end_date=self._parse_google_date(campaign.end_date),
+                    start_date=self._parse_google_date(campaign.start_date_time),
+                    end_date=self._parse_google_date(campaign.end_date_time),
                     created_at=None,
                     updated_at=None,
                     platform_data={
@@ -392,12 +392,12 @@ class GoogleAdsAdapter(BaseAdPlatformAdapter):
             campaign.status = client.enums.CampaignStatusEnum.PAUSED  # Start paused
 
             if request.start_date:
-                campaign.start_date = request.start_date.strftime("%Y-%m-%d")
+                campaign.start_date_time = request.start_date.strftime("%Y-%m-%d 00:00:00")
             if request.end_date:
-                campaign.end_date = request.end_date.strftime("%Y-%m-%d")
+                campaign.end_date_time = request.end_date.strftime("%Y-%m-%d 23:59:59")
 
             # Set bidding strategy (simplified - maximize clicks)
-            campaign.maximize_clicks.cpc_bid_ceiling_micros = 1_000_000  # $1 max CPC
+            campaign.target_spend.cpc_bid_ceiling_micros = 1_000_000  # $1 max CPC
 
             response = campaign_service.mutate_campaigns(
                 customer_id=account_id, operations=[campaign_operation]
@@ -455,8 +455,8 @@ class GoogleAdsAdapter(BaseAdPlatformAdapter):
                 field_mask_paths.append("status")
 
             if request.end_date is not None:
-                campaign.end_date = request.end_date.strftime("%Y-%m-%d")
-                field_mask_paths.append("end_date")
+                campaign.end_date_time = request.end_date.strftime("%Y-%m-%d 23:59:59")
+                field_mask_paths.append("end_date_time")
 
             if not field_mask_paths:
                 return True  # Nothing to update
@@ -620,10 +620,10 @@ class GoogleAdsAdapter(BaseAdPlatformAdapter):
     # =========================================================================
 
     def _parse_google_date(self, date_str: str) -> Optional[date]:
-        """Parse a Google Ads date string (YYYY-MM-DD)."""
+        """Parse a Google Ads date string (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)."""
         if not date_str or date_str == "0000-00-00":
             return None
         try:
-            return date.fromisoformat(date_str)
+            return date.fromisoformat(date_str[:10])
         except ValueError:
             return None
